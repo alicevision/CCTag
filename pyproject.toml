@@ -1,0 +1,27 @@
+[project]
+name = "cctag"
+version = "0.1.0"
+description = "Detection of CCTag markers made up of concentric circles"
+readme = "README.md"
+license-files = ["COPYING.md"]
+requires-python = ">=3.12"
+dependencies = [
+    "rlpycairo>=0.4.0",
+    "svglib>=2.5.0",
+    "svgwrite>=1.4.3",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff.lint]
+select = ["D"]  # Enable pydocstyle rules
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
