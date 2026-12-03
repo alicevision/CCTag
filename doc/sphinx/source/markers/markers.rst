@@ -36,8 +36,13 @@ For example, for the marker to have a :math:`m=75` pixels radius using a camera 
 Generate the markers
 ~~~~~~~~~~~~~~~~~~~~~~
 
-In the :code:`markersToPrint` directory you can also find a python program :code:`generate.py` to generate the svg file of the markers.
-You can customize the size and print the id of the marker on the corner.
+In the :code:`markersToPrint/generators` directory you can also find the
+Python program :code:`generate.py` to generate marker files. SVG output is
+always generated; PNG and PDF output are optional. Run the script from the
+generators directory because it reads :code:`cctag3.txt` or
+:code:`cctag4.txt` from the current working directory. You can customize the
+marker size, add the marker ID, add a center cross, and choose a white
+background.
 
 Here is the usage and options:
 
@@ -47,7 +52,7 @@ Here is the usage and options:
                        [--addId] [--addCross] [--generatePng] [--generatePdf]
                        [--whiteBackground]
 
-    Generate the svg file for the markers.
+    Generate the SVG files for CCTag markers.
 
     optional arguments:
       -h, --help         show this help message and exit
@@ -55,11 +60,11 @@ Here is the usage and options:
       --outdir dir       the directory where to save the files (default: ./)
       --margin N         the margin to add around the external ring (default: 400)
       --radius N         the radius of the outer circle (default: 500)
-      --addId            add the marker id on the top left corner
+      --addId            add the marker ID in the top-left corner
       --addCross         add a small cross in the center of the marker
-      --generatePng      also generate a png file
-      --generatePdf      also generate a pdf file
-      --whiteBackground  set the background (outside the marker) to white instead
+      --generatePng      also generate a PNG file
+      --generatePdf      also generate a PDF file
+      --whiteBackground  set the background outside the marker to white instead
                          of transparent
 
 
@@ -67,8 +72,12 @@ For example, calling:
 
 .. code:: shell
 
-   ./generate.py --outdir markers3 --margin 100 --addId
+   cd markersToPrint/generators
+   ./generate.py --rings 3 --outdir ../3Crowns --margin 100 --addId
 
-it will create a directory :code:`markers3` where it saves an svg file for each marker with a margin around the marker of 100 and with the ID of the marker printed on the top left corner.
+it will create a directory :code:`markersToPrint/3Crowns` where it saves an
+SVG file for each marker with a margin around the marker of 100 and with the
+ID of the marker printed in the top-left corner. Marker files are named with
+four-digit IDs, starting at :code:`0000.svg`.
 
 To generate pdf and/or png file, use the flags :code:`--generatePdf` and :code:`--generatePng` .
