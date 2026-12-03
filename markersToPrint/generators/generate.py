@@ -4,9 +4,8 @@ import argparse
 import os
 
 import svgwrite
-
-from svglib.svglib import svg2rlg
 from reportlab.graphics import renderPDF, renderPM
+from svglib.svglib import svg2rlg
 
 if __name__ == "__main__":
 
