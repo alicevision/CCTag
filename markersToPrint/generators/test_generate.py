@@ -53,6 +53,7 @@ class MarkerSelectionTests(unittest.TestCase):
         for option in (
             "--add-id",
             "--add-cross",
+            "--no-svg",
             "--generate-png",
             "--generate-pdf",
             "--white-background",
@@ -224,7 +225,7 @@ class MarkerSelectionTests(unittest.TestCase):
                 [marker["id"] for marker in ground_truth[name]], expected_ids
             )
             self.assertEqual(
-                [marker["center"] for marker in ground_truth[name]],
+                [marker["center_svg"] for marker in ground_truth[name]],
                 [
                     [700.0, 700.0],
                     [2100.0, 700.0],
@@ -321,8 +322,8 @@ class MarkerSelectionTests(unittest.TestCase):
         self.assertEqual(
             ground_truth,
             {
-                "0001": [{"id": 1, "center": [50.5, 50.5]}],
-                "0004": [{"id": 4, "center": [50.5, 50.5]}],
+                "0001": [{"id": 1, "center_svg": [50.5, 50.5]}],
+                "0004": [{"id": 4, "center_svg": [50.5, 50.5]}],
             },
         )
         for filename, markers in ground_truth.items():
@@ -334,7 +335,7 @@ class MarkerSelectionTests(unittest.TestCase):
             if circle is None:
                 self.fail(f"No marker circle in {filename}")
             self.assertEqual(
-                markers[0]["center"],
+                markers[0]["center_svg"],
                 [float(circle.attrib["cx"]), float(circle.attrib["cy"])],
             )
 
@@ -357,14 +358,14 @@ class MarkerSelectionTests(unittest.TestCase):
             ground_truth,
             {
                 "grid_0001": [
-                    {"id": 0, "center": [50.5, 50.5]},
-                    {"id": 1, "center": [151.5, 50.5]},
-                    {"id": 2, "center": [252.5, 50.5]},
-                    {"id": 3, "center": [50.5, 151.5]},
-                    {"id": 4, "center": [151.5, 151.5]},
-                    {"id": 5, "center": [252.5, 151.5]},
+                    {"id": 0, "center_svg": [50.5, 50.5]},
+                    {"id": 1, "center_svg": [151.5, 50.5]},
+                    {"id": 2, "center_svg": [252.5, 50.5]},
+                    {"id": 3, "center_svg": [50.5, 151.5]},
+                    {"id": 4, "center_svg": [151.5, 151.5]},
+                    {"id": 5, "center_svg": [252.5, 151.5]},
                 ],
-                "grid_0002": [{"id": 6, "center": [50.5, 50.5]}],
+                "grid_0002": [{"id": 6, "center_svg": [50.5, 50.5]}],
             },
         )
         for filename, markers in ground_truth.items():
@@ -384,7 +385,7 @@ class MarkerSelectionTests(unittest.TestCase):
                     transform.removeprefix("translate(").removesuffix(")").split(","),
                 )
                 self.assertEqual(
-                    marker["center"],
+                    marker["center_svg"],
                     [
                         offset_x + float(circle.attrib["cx"]),
                         offset_y + float(circle.attrib["cy"]),
@@ -441,7 +442,11 @@ class MarkerSelectionTests(unittest.TestCase):
                     truth,
                     {
                         "0001": [
-                            {"id": 1, "center": svg_center, "center_png": png_center}
+                            {
+                                "id": 1,
+                                "center_svg": svg_center,
+                                "center_png": png_center,
+                            }
                         ]
                     },
                 )
@@ -476,7 +481,7 @@ class MarkerSelectionTests(unittest.TestCase):
             for index, marker in enumerate(truth[page]):
                 row, column = divmod(index, 3)
                 self.assertEqual(
-                    marker["center"], [50.5 + 101 * column, 50.5 + 101 * row]
+                    marker["center_svg"], [50.5 + 101 * column, 50.5 + 101 * row]
                 )
                 self.assertEqual(
                     marker["center_png"],
@@ -485,6 +490,101 @@ class MarkerSelectionTests(unittest.TestCase):
                 self.assert_png_center_matches_image(
                     f"{page}.png", marker["center_png"]
                 )
+
+    def test_no_svg_preserves_existing_svg_and_png_rendering(self) -> None:
+        """Do not replace an existing SVG or use it to render the PNG."""
+        options = (
+            "--markers",
+            "1",
+            "--radius",
+            "40",
+            "--margin",
+            "21",
+            "--generate-png",
+            "--ground-truth",
+        )
+        result = self.run_generator(*options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        png_before = (self.output / "0001.png").read_bytes()
+        svg = self.output / "0001.svg"
+        svg.write_text("pre-existing file")
+
+        result = self.run_generator(*options, "--no-svg")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(svg.read_text(), "pre-existing file")
+        self.assertEqual((self.output / "0001.png").read_bytes(), png_before)
+        truth = json.loads((self.output / "ground_truth.json").read_text())
+        self.assertEqual(truth, {"0001": [{"id": 1, "center_png": [37.875, 38.125]}]})
+
+    def test_no_svg_grid_generates_png_pdf_and_ground_truth(self) -> None:
+        """Generate paginated PNG and PDF grids without any SVG files."""
+        result = self.run_generator(
+            "--markers",
+            "1,2,1",
+            "--grid",
+            "1,2",
+            "--radius",
+            "40",
+            "--margin",
+            "21",
+            "--no-svg",
+            "--generate-png",
+            "--generate-pdf",
+            "--ground-truth",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            {path.name for path in self.output.iterdir()},
+            {
+                "grid_0001.png",
+                "grid_0001.pdf",
+                "grid_0002.png",
+                "grid_0002.pdf",
+                "ground_truth.json",
+            },
+        )
+        truth = json.loads((self.output / "ground_truth.json").read_text())
+        self.assertEqual(
+            truth,
+            {
+                "grid_0001": [
+                    {"id": 1, "center_png": [37.875, 38.125]},
+                    {"id": 2, "center_png": [113.625, 38.125]},
+                ],
+                "grid_0002": [{"id": 1, "center_png": [37.875, 38.125]}],
+            },
+        )
+        for page in ("grid_0001", "grid_0002"):
+            self.assertEqual((self.output / f"{page}.pdf").read_bytes()[:4], b"%PDF")
+            with Image.open(self.output / f"{page}.png") as image:
+                self.assertEqual(image.size, (152, 76))
+            for marker in truth[page]:
+                self.assert_png_center_matches_image(
+                    f"{page}.png", marker["center_png"]
+                )
+
+    def test_no_svg_without_png_omits_center_coordinates(self) -> None:
+        """Record IDs without image centers when SVG and PNG are both disabled."""
+        for pdf in (False, True):
+            with self.subTest(pdf=pdf):
+                self.output = self.directory / ("pdf" if pdf else "truth")
+                options = ("--generate-pdf",) if pdf else ()
+                result = self.run_generator(
+                    "--markers", "1", "--no-svg", "--ground-truth", *options
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = (
+                    {"ground_truth.json", "0001.pdf"} if pdf else {"ground_truth.json"}
+                )
+                self.assertEqual(
+                    {path.name for path in self.output.iterdir()}, expected
+                )
+                truth = json.loads((self.output / "ground_truth.json").read_text())
+                self.assertEqual(truth, {"0001": [{"id": 1}]})
+                if pdf:
+                    self.assertEqual(
+                        (self.output / "0001.pdf").read_bytes()[:4], b"%PDF"
+                    )
 
 
 if __name__ == "__main__":
