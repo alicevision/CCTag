@@ -10,7 +10,7 @@ radius is 100; the radii are scaled to the value supplied with ``--radius``.
 Run this script from ``markersToPrint/generators`` so that the marker
 definition files can be found::
 
-    ./generate.py --rings 3 --outdir ../3Crowns --generatePng --generatePdf
+    ./generate.py --rings 3 --outdir ../3Crowns --generate-png --generate-pdf
 
 SVG output is always generated. PNG and PDF output are optional and require
 the corresponding command-line flag. The output directory is created when it
@@ -141,27 +141,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="the radius of the outer circle (default: %(default)s)",
     )
     parser.add_argument(
-        "--addId",
+        "--add-id",
         action="store_true",
         help="add the marker ID in the top-left corner",
     )
     parser.add_argument(
-        "--addCross",
+        "--add-cross",
         action="store_true",
         help="add a small cross in the center of the marker",
     )
     parser.add_argument(
-        "--generatePng",
+        "--generate-png",
         action="store_true",
         help="also generate a PNG file",
     )
     parser.add_argument(
-        "--generatePdf",
+        "--generate-pdf",
         action="store_true",
         help="also generate a PDF file",
     )
     parser.add_argument(
-        "--whiteBackground",
+        "--white-background",
         action="store_true",
         help="set the background outside the marker to white instead of transparent",
     )
@@ -253,13 +253,13 @@ def draw_marker(
     cell_size = marker_cell_size(args)
     font_size = int(ID_FONT_SCALE * cell_size)
     center = (cell_size / 2, cell_size / 2)
-    if args.whiteBackground and args.grid is None:
+    if args.white_background and args.grid is None:
         container.add(
             drawing.rect(
                 insert=(0, 0), size=("100%", "100%"), rx=None, ry=None, fill="white"
             )
         )
-    if args.addId:
+    if args.add_id:
         container.add(
             drawing.text(
                 text=str(marker_id), insert=ID_TEXT_POSITION, font_size=font_size
@@ -278,7 +278,7 @@ def draw_marker(
 
     assert circle_count == RING_DEFINITION_COUNTS[args.rings]
 
-    if args.addCross:
+    if args.add_cross:
         cross_half_size = DEFAULT_CROSS_HALF_SIZE * args.radius / DEFAULT_RADIUS
         container.add(
             drawing.line(
@@ -310,11 +310,11 @@ def save_drawing(
         OSError: If an output file cannot be written.
     """
     drawing.save(pretty=True)
-    if args.generatePng or args.generatePdf:
+    if args.generate_png or args.generate_pdf:
         rendered_drawing = svg2rlg(base_filename + ".svg")
-        if args.generatePdf:
+        if args.generate_pdf:
             renderPDF.drawToFile(rendered_drawing, base_filename + ".pdf")
-        if args.generatePng:
+        if args.generate_png:
             renderPM.drawToFile(rendered_drawing, base_filename + ".png", fmt="PNG")
 
 
@@ -380,7 +380,7 @@ def generate_markers(args: argparse.Namespace) -> None:
                 profile="tiny",
                 size=(columns * cell_size, rows * cell_size),
             )
-            if args.whiteBackground:
+            if args.white_background:
                 drawing.add(
                     drawing.rect(
                         insert=(0, 0),

@@ -46,6 +46,20 @@ class MarkerSelectionTests(unittest.TestCase):
             check=False,
         )
 
+    def test_option_names_in_help(self) -> None:
+        """Expose the renamed options in command-line help."""
+        result = self.run_generator("--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for option in (
+            "--add-id",
+            "--add-cross",
+            "--generate-png",
+            "--generate-pdf",
+            "--white-background",
+        ):
+            with self.subTest(option=option):
+                self.assertIn(option, result.stdout)
+
     def test_selected_markers_and_overlapping_ranges(self) -> None:
         """Generate exactly the selected IDs, including range endpoints."""
         result = self.run_generator("--markers", "1, 4,12-18,2, 13-14,18")
@@ -106,11 +120,11 @@ class MarkerSelectionTests(unittest.TestCase):
             "40",
             "--margin",
             "20",
-            "--addId",
-            "--addCross",
-            "--whiteBackground",
-            "--generatePng",
-            "--generatePdf",
+            "--add-id",
+            "--add-cross",
+            "--white-background",
+            "--generate-png",
+            "--generate-pdf",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -183,7 +197,7 @@ class MarkerSelectionTests(unittest.TestCase):
             "3,15-8,10,1-2,2-2,19-19",
             "--grid",
             "2,3",
-            "--addId",
+            "--add-id",
             "--ground-truth",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -234,7 +248,7 @@ class MarkerSelectionTests(unittest.TestCase):
 
     def test_grid_preserves_individual_marker_geometry(self) -> None:
         """Render the same marker shapes and labels in a single-cell grid."""
-        options = ("--markers", "2", "--addId", "--addCross", "--whiteBackground")
+        options = ("--markers", "2", "--add-id", "--add-cross", "--white-background")
         result = self.run_generator(*options)
         self.assertEqual(result.returncode, 0, result.stderr)
         single = ET.parse(self.output / "0002.svg").getroot()
@@ -268,7 +282,7 @@ class MarkerSelectionTests(unittest.TestCase):
         for radius, half_size in ((40, 0.8), (500, 10.0), (1000, 20.0)):
             for grid in (False, True):
                 with self.subTest(radius=radius, grid=grid):
-                    options = ["--markers", "2", "--addCross", "--radius", str(radius)]
+                    options = ["--markers", "2", "--add-cross", "--radius", str(radius)]
                     if grid:
                         options.extend(("--grid", "1,1"))
                     result = self.run_generator(*options)

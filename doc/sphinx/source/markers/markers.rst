@@ -50,8 +50,8 @@ Here is the usage and options:
 
     usage: generate.py [-h] [--rings N] [--markers IDS] [--grid ROWS,COLUMNS]
                        [--ground-truth] [--outdir dir] [--margin N] [--radius N]
-                       [--addId] [--addCross] [--generatePng] [--generatePdf]
-                       [--whiteBackground]
+                       [--add-id] [--add-cross] [--generate-png] [--generate-pdf]
+                       [--white-background]
 
     Generate the SVG files for CCTag markers.
 
@@ -66,11 +66,11 @@ Here is the usage and options:
       --outdir dir       the directory where to save the files (default: ./)
       --margin N         the margin to add around the external ring (default: 400)
       --radius N         the radius of the outer circle (default: 500)
-      --addId            add the marker ID in the top-left corner
-      --addCross         add a small cross in the center of the marker
-      --generatePng      also generate a PNG file
-      --generatePdf      also generate a PDF file
-      --whiteBackground  set the background outside the marker to white instead
+      --add-id           add the marker ID in the top-left corner
+      --add-cross        add a small cross in the center of the marker
+      --generate-png     also generate a PNG file
+      --generate-pdf     also generate a PDF file
+      --white-background set the background outside the marker to white instead
                          of transparent
 
 
@@ -79,14 +79,14 @@ For example, calling:
 .. code:: shell
 
    cd markersToPrint/generators
-   ./generate.py --rings 3 --outdir ../3Crowns --margin 100 --addId
+   ./generate.py --rings 3 --outdir ../3Crowns --margin 100 --add-id
 
 it will create a directory :code:`markersToPrint/3Crowns` where it saves an
 SVG file for each marker with a margin around the marker of 100 and with the
 ID of the marker printed in the top-left corner. Marker files are named with
 four-digit IDs, starting at :code:`0000.svg`.
 
-To generate pdf and/or png file, use the flags :code:`--generatePdf` and :code:`--generatePng` .
+To generate pdf and/or png file, use the flags :code:`--generate-pdf` and :code:`--generate-png` .
 
 Use :code:`--markers 0,4,15-8` to select marker IDs and
 :code:`--grid 2,3` to place them on grids of two rows and three columns.

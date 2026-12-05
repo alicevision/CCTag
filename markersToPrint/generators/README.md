@@ -45,11 +45,11 @@ to each grid.
 Use `--radius` and `--margin` to change the dimensions.
 You can also:
 
-- add the ID printed in the top-left corner with `--addId`
-- add a cross in the center of the marker using `--addCross`; its arm length scales with the radius
-- set the background outside the marker to white (instead of transparent) with `--whiteBackground`
+- add the ID printed in the top-left corner with `--add-id`
+- add a cross in the center of the marker using `--add-cross`; its arm length scales with the radius
+- set the background outside the marker to white (instead of transparent) with `--white-background`
 
-Add `--generatePng` or `--generatePdf` to produce those formats alongside SVG.
+Add `--generate-png` or `--generate-pdf` to produce those formats alongside SVG.
 PNG generation may require a ReportLab rendering backend.
 
 Add `--ground-truth` to write `ground_truth.json` in the output directory:
