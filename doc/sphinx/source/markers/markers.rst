@@ -62,7 +62,7 @@ Here is the usage and options:
                          ranges; default: all
       --grid ROWS,COLUMNS  arrange markers in grids; additional numbered files
                          are created when needed
-      --ground-truth     write SVG marker IDs and center coordinates to ground_truth.json
+      --ground-truth     write marker IDs and SVG/PNG center coordinates to ground_truth.json
       --outdir dir       the directory where to save the files (default: ./)
       --margin N         the margin to add around the external ring (default: 400)
       --radius N         the radius of the outer circle (default: 500)
@@ -100,6 +100,8 @@ Use :code:`--ground-truth` to write :code:`ground_truth.json` in the output
 directory. It maps each SVG filename generated in the current run, without
 the :code:`.svg` extension, to a list of objects with an :code:`id` and a
 :code:`center` pair :code:`[x, y]`.
-Centers use SVG user units measured from the SVG's top-left corner, with x
-increasing rightwards and y downwards. An existing ground-truth file is
-replaced; PNG and PDF files are not listed.
+Centers use SVG user units. If :code:`--generate-png` is also specified, each
+object includes :code:`center_png`, the corresponding center in PNG pixels;
+these coordinates may be fractional. Both use a top-left origin, with x
+increasing rightwards and y downwards. PNG canvas rounding may introduce a
+fractional vertical offset. An existing ground-truth file is replaced.

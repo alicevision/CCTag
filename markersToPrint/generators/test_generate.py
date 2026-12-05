@@ -391,6 +391,101 @@ class MarkerSelectionTests(unittest.TestCase):
                     ],
                 )
 
+    def assert_png_center_matches_image(
+        self, filename: str, center: list[float]
+    ) -> None:
+        """Check a marker's reported center against its rendered dark pixels.
+
+        Args:
+            filename: PNG filename inside the output directory.
+            center: Expected center measured from the top-left in pixels.
+        """
+        with Image.open(self.output / filename) as image:
+            grayscale = image.convert("L")
+            pixels = grayscale.tobytes()
+            x_center, y_center = center
+            left, top = int(x_center - 34), int(y_center - 34)
+            right, bottom = int(x_center + 34), int(y_center + 34)
+            total = x_sum = y_sum = 0.0
+            for y in range(top, bottom):
+                for x in range(left, right):
+                    weight = 255 - pixels[y * grayscale.width + x]
+                    total += weight
+                    x_sum += (x + 0.5) * weight
+                    y_sum += (y + 0.5) * weight
+            self.assertGreater(total, 0)
+            self.assertAlmostEqual(x_sum / total, x_center, delta=0.1)
+            self.assertAlmostEqual(y_sum / total, y_center, delta=0.1)
+
+    def test_png_ground_truth_for_individual_marker(self) -> None:
+        """Record PNG centers including the vertical rounded-canvas offset."""
+        for margin, svg_center, png_center, size in (
+            (21, [50.5, 50.5], [37.875, 38.125], (76, 76)),
+            (23, [51.5, 51.5], [38.625, 38.375], (77, 77)),
+        ):
+            with self.subTest(margin=margin):
+                result = self.run_generator(
+                    "--markers",
+                    "1",
+                    "--radius",
+                    "40",
+                    "--margin",
+                    str(margin),
+                    "--white-background",
+                    "--generate-png",
+                    "--ground-truth",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                truth = json.loads((self.output / "ground_truth.json").read_text())
+                self.assertEqual(
+                    truth,
+                    {
+                        "0001": [
+                            {"id": 1, "center": svg_center, "center_png": png_center}
+                        ]
+                    },
+                )
+                with Image.open(self.output / "0001.png") as image:
+                    self.assertEqual(image.size, size)
+                self.assert_png_center_matches_image("0001.png", png_center)
+
+    def test_png_ground_truth_for_paginated_grid(self) -> None:
+        """Record PNG centers for repeated IDs and partially filled grid pages."""
+        result = self.run_generator(
+            "--markers",
+            "1,2,1,3-6",
+            "--grid",
+            "2,3",
+            "--radius",
+            "40",
+            "--margin",
+            "21",
+            "--white-background",
+            "--generate-png",
+            "--ground-truth",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        truth = json.loads((self.output / "ground_truth.json").read_text())
+        self.assertEqual(
+            [item["id"] for item in truth["grid_0001"]], [1, 2, 1, 3, 4, 5]
+        )
+        self.assertEqual([item["id"] for item in truth["grid_0002"]], [6])
+        for page in ("grid_0001", "grid_0002"):
+            with Image.open(self.output / f"{page}.png") as image:
+                self.assertEqual(image.size, (227, 152))
+            for index, marker in enumerate(truth[page]):
+                row, column = divmod(index, 3)
+                self.assertEqual(
+                    marker["center"], [50.5 + 101 * column, 50.5 + 101 * row]
+                )
+                self.assertEqual(
+                    marker["center_png"],
+                    [37.875 + 75.75 * column, 38.375 + 75.75 * row],
+                )
+                self.assert_png_center_matches_image(
+                    f"{page}.png", marker["center_png"]
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,14 +22,15 @@ generated.
 Use ``--grid 2,3`` to arrange markers in grids with two rows and three
 columns. Multiple numbered grids are generated when the number of markers does
 not fit. Use ``--ground-truth`` to write marker IDs and SVG center coordinates
-to ``ground_truth.json`` in the output directory.
+to ``ground_truth.json`` in the output directory. With ``--generate-png``, the
+file also includes PNG pixel coordinates.
 """
 
 import argparse
 import json
 import os
 import re
-from typing import Final, TypedDict
+from typing import Final, NotRequired, TypedDict
 
 import svgwrite
 from reportlab.graphics import renderPDF, renderPM
@@ -52,10 +53,11 @@ GROUND_TRUTH_FILENAME: Final[str] = "ground_truth.json"
 
 
 class MarkerGroundTruth(TypedDict):
-    """Marker ID and center in SVG user units, measured from the top-left."""
+    """Marker ID and centers in SVG units and, when generated, PNG pixels."""
 
     id: int
     center: tuple[float, float]
+    center_png: NotRequired[tuple[float, float]]
 
 
 def parse_grid(value: str) -> tuple[int, int]:
@@ -117,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--ground-truth",
         action="store_true",
-        help="write SVG marker IDs and center coordinates to ground_truth.json",
+        help="write marker IDs and SVG/PNG center coordinates to ground_truth.json",
     )
     parser.add_argument(
         "--outdir",
@@ -297,25 +299,60 @@ def draw_marker(
 
 
 def save_drawing(
-    drawing: svgwrite.Drawing, base_filename: str, args: argparse.Namespace
-) -> None:
+    drawing: svgwrite.Drawing,
+    base_filename: str,
+    args: argparse.Namespace,
+    svg_size: tuple[int, int],
+) -> tuple[float, float, float] | None:
     """Save an SVG drawing and any requested converted formats.
 
     Args:
         drawing: Complete SVG drawing whose filename is ``base_filename.svg``.
         base_filename: Output path without an extension.
         args: Parsed generator options controlling PNG and PDF output.
+        svg_size: Width and height of the generated SVG in user units.
+
+    Returns:
+        PNG x and y scale factors and vertical offset in pixels, or None when
+        PNG output is not requested.
 
     Raises:
         OSError: If an output file cannot be written.
+        ValueError: If the saved SVG cannot be parsed for conversion.
     """
     drawing.save(pretty=True)
     if args.generate_png or args.generate_pdf:
         rendered_drawing = svg2rlg(base_filename + ".svg")
+        if rendered_drawing is None:
+            raise ValueError(f"Could not parse SVG: {base_filename}.svg")
         if args.generate_pdf:
             renderPDF.drawToFile(rendered_drawing, base_filename + ".pdf")
         if args.generate_png:
-            renderPM.drawToFile(rendered_drawing, base_filename + ".png", fmt="PNG")
+            canvas = renderPM.drawToPMCanvas(rendered_drawing)
+            canvas.saveToFile(base_filename + ".png", fmt="PNG")
+            # ReportLab anchors the drawing at the rounded canvas's bottom edge.
+            return (
+                rendered_drawing.width / svg_size[0],
+                rendered_drawing.height / svg_size[1],
+                canvas.height - rendered_drawing.height,
+            )
+    return None
+
+
+def add_png_centers(
+    markers: list[MarkerGroundTruth], transform: tuple[float, float, float]
+) -> None:
+    """Add PNG pixel centers using the renderer's scale and canvas offset.
+
+    Args:
+        markers: Marker records with centers in SVG user units; updated in place.
+        transform: PNG x and y scales and vertical offset returned by
+            :func:`save_drawing`.
+    """
+    scale_x, scale_y, offset_y = transform
+    for marker in markers:
+        x, y = marker["center"]
+        marker["center_png"] = (x * scale_x, y * scale_y + offset_y)
 
 
 def generate_markers(args: argparse.Namespace) -> None:
@@ -326,8 +363,10 @@ def generate_markers(args: argparse.Namespace) -> None:
     IDs. Any remaining cells on the last grid are left empty. Individual files
     are generated once per ID. If requested, a JSON file maps each generated
     SVG filename without its extension to its marker IDs and centers in SVG
-    user units from the top-left of that SVG; it replaces any existing
-    ground-truth file after the drawings have been saved.
+    user units. When PNG output is requested, each record also includes its
+    center in PNG pixels. Both coordinate systems start at the top-left; PNG
+    centers may be fractional. The JSON replaces any existing ground-truth
+    file after the drawings have been saved.
 
     Args:
         args: Parsed options returned by :func:`build_parser`.
@@ -363,11 +402,16 @@ def generate_markers(args: argparse.Namespace) -> None:
                 base_filename + ".svg", profile="tiny", size=(cell_size, cell_size)
             )
             draw_marker(drawing, drawing, marker_id, definition, args)
-            save_drawing(drawing, base_filename, args)
+            png_transform = save_drawing(
+                drawing, base_filename, args, (cell_size, cell_size)
+            )
             if args.ground_truth:
-                ground_truth[os.path.basename(base_filename)] = [
+                marker_truth: list[MarkerGroundTruth] = [
                     {"id": marker_id, "center": (cell_size / 2, cell_size / 2)}
                 ]
+                if png_transform is not None:
+                    add_png_centers(marker_truth, png_transform)
+                ground_truth[os.path.basename(base_filename)] = marker_truth
     else:
         rows, columns = args.grid
         capacity = rows * columns
@@ -410,8 +454,12 @@ def generate_markers(args: argparse.Namespace) -> None:
                             ),
                         }
                     )
-            save_drawing(drawing, base_filename, args)
+            png_transform = save_drawing(
+                drawing, base_filename, args, (columns * cell_size, rows * cell_size)
+            )
             if args.ground_truth:
+                if png_transform is not None:
+                    add_png_centers(grid_markers, png_transform)
                 ground_truth[os.path.basename(base_filename)] = grid_markers
 
     if args.ground_truth:
