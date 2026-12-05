@@ -75,8 +75,8 @@ class MarkerSelectionTests(unittest.TestCase):
         self.assertTrue((self.output / "0019.svg").exists())
 
     def test_invalid_selection_fails_before_output(self) -> None:
-        """Reject malformed, descending, negative, and unavailable IDs."""
-        for selection in ("", "1,,2", "1-", "-1", "3-2", "0,20", "0-20", "abc"):
+        """Reject malformed, negative, and unavailable IDs in either range direction."""
+        for selection in ("", "1,,2", "1-", "-1", "0,20", "0-20", "20-0", "abc"):
             with self.subTest(selection=selection):
                 result = self.run_generator("--markers", selection)
                 self.assertNotEqual(result.returncode, 0)
@@ -121,7 +121,7 @@ class MarkerSelectionTests(unittest.TestCase):
                 for extension in ("svg", "png", "pdf")
             },
         )
-        for page, expected_ids in ((1, ["0", "2", "4", "6"]), (2, ["8"])):
+        for page, expected_ids in ((1, ["8", "0", "6", "2"]), (2, ["4"])):
             svg = ET.parse(self.output / f"grid_{page:04d}.svg").getroot()
             self.assertEqual((svg.get("width"), svg.get("height")), ("200", "200"))
             groups = svg.findall(f"{SVG_NAMESPACE}g")
@@ -174,6 +174,62 @@ class MarkerSelectionTests(unittest.TestCase):
                 for path in pages
             ],
             [6, 6, 6, 2],
+        )
+
+    def test_selection_order_and_descending_ranges(self) -> None:
+        """Keep repeated IDs in order across grid pages and ground truth."""
+        result = self.run_generator(
+            "--markers",
+            "3,15-8,10,1-2,2-2,19-19",
+            "--grid",
+            "2,3",
+            "--addId",
+            "--ground-truth",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected_pages = ([3, 15, 14, 13, 12, 11], [10, 9, 8, 10, 1, 2], [2, 19])
+        ground_truth = json.loads((self.output / "ground_truth.json").read_text())
+        for page, expected_ids in enumerate(expected_pages, start=1):
+            name = f"grid_{page:04d}"
+            groups = (
+                ET.parse(self.output / f"{name}.svg")
+                .getroot()
+                .findall(f"{SVG_NAMESPACE}g")
+            )
+            labels = [group.find(f"{SVG_NAMESPACE}text") for group in groups]
+            self.assertTrue(all(label is not None for label in labels))
+            self.assertEqual(
+                [
+                    int(label.text)
+                    for label in labels
+                    if label is not None and label.text
+                ],
+                expected_ids,
+            )
+            self.assertEqual(
+                [marker["id"] for marker in ground_truth[name]], expected_ids
+            )
+            self.assertEqual(
+                [marker["center"] for marker in ground_truth[name]],
+                [
+                    [700.0, 700.0],
+                    [2100.0, 700.0],
+                    [3500.0, 700.0],
+                    [700.0, 2100.0],
+                    [2100.0, 2100.0],
+                    [3500.0, 2100.0],
+                ][: len(expected_ids)],
+            )
+
+    def test_individual_ground_truth_follows_selection_order(self) -> None:
+        """Preserve first-occurrence order for individual marker output."""
+        result = self.run_generator("--markers", "3,2-0,2", "--ground-truth")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ground_truth = json.loads((self.output / "ground_truth.json").read_text())
+        self.assertEqual(list(ground_truth), ["0003", "0002", "0001", "0000"])
+        self.assertEqual(
+            {path.name for path in self.output.glob("*.svg")},
+            {"0003.svg", "0002.svg", "0001.svg", "0000.svg"},
         )
 
     def test_grid_preserves_individual_marker_geometry(self) -> None:

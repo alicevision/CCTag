@@ -15,8 +15,10 @@ definition files can be found::
 SVG output is always generated. PNG and PDF output are optional and require
 the corresponding command-line flag. The output directory is created when it
 does not already exist. Use ``--markers 1,4,12-18,2`` to generate only those
-IDs; ranges include both endpoints. Without ``--markers``, all markers in the
-selected definition file are generated.
+IDs in the given order; ranges can ascend or descend and include both
+endpoints. Grids preserve repeated IDs; individual files are generated once
+per ID. Without ``--markers``, all markers in the selected definition file are
+generated.
 Use ``--grid 2,3`` to arrange markers in grids with two rows and three
 columns. Multiple numbered grids are generated when the number of markers does
 not fit. Use ``--ground-truth`` to write marker IDs and SVG center coordinates
@@ -104,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--markers",
         metavar="IDS",
-        help="comma-separated marker IDs and inclusive ranges (e.g. 1,4,12-18,2); default: all",
+        help="ordered IDs and inclusive ranges (e.g. 1,15-8,2); grids retain repeats; default: all",
     )
     parser.add_argument(
         "--grid",
@@ -166,24 +168,24 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def parse_marker_selection(selection: str, marker_count: int) -> set[int]:
+def parse_marker_selection(selection: str, marker_count: int) -> list[int]:
     """Parse marker IDs and inclusive ranges against the selected definition file.
 
     Whitespace around entries and range separators is permitted. Repeated and
-    overlapping IDs are returned once.
+    overlapping IDs are preserved in order.
 
     Args:
-        selection: Comma-separated non-negative IDs or ascending ranges.
+        selection: Comma-separated non-negative IDs or inclusive ranges in either direction.
         marker_count: Number of available marker definitions, indexed from zero.
 
     Returns:
-        The requested marker IDs.
+        The requested marker IDs in the order specified, including repeats.
 
     Raises:
-        argparse.ArgumentTypeError: If an entry is malformed, a range descends,
-            or any ID is outside the available marker definitions.
+        argparse.ArgumentTypeError: If an entry is malformed or any ID is
+            outside the available marker definitions.
     """
-    selected: set[int] = set()
+    selected: list[int] = []
     for entry in selection.split(","):
         match = re.fullmatch(r"\s*([0-9]+)\s*(?:-\s*([0-9]+)\s*)?", entry)
         if match is None:
@@ -198,16 +200,16 @@ def parse_marker_selection(selection: str, marker_count: int) -> set[int]:
             raise argparse.ArgumentTypeError(
                 f"invalid marker selection entry: {entry!r}"
             ) from error
-        if first > last:
-            raise argparse.ArgumentTypeError(
-                f"marker range must be ascending: {entry!r}"
-            )
-        if first < MARKER_ID_START or last >= MARKER_ID_START + marker_count:
+        if (
+            min(first, last) < MARKER_ID_START
+            or max(first, last) >= MARKER_ID_START + marker_count
+        ):
             raise argparse.ArgumentTypeError(
                 f"marker selection {entry!r} is outside the available range "
                 f"{MARKER_ID_START}-{MARKER_ID_START + marker_count - 1}"
             )
-        selected.update(range(first, last + 1))
+        step = 1 if first <= last else -1
+        selected.extend(range(first, last + step, step))
 
     return selected
 
@@ -316,11 +318,12 @@ def save_drawing(
 def generate_markers(args: argparse.Namespace) -> None:
     """Generate marker or grid files according to parsed command-line arguments.
 
-    Grids are filled in ascending marker-ID order, left to right and top to
-    bottom. Any remaining cells on the last grid are left empty. If requested,
-    a JSON file maps each generated SVG filename without its extension to its
-    marker IDs and centers
-    in SVG user units from the top-left of that SVG; it replaces any existing
+    Grids are filled in selection order, or ascending marker-ID order when no
+    selection is provided, left to right and top to bottom, including repeated
+    IDs. Any remaining cells on the last grid are left empty. Individual files
+    are generated once per ID. If requested, a JSON file maps each generated
+    SVG filename without its extension to its marker IDs and centers in SVG
+    user units from the top-left of that SVG; it replaces any existing
     ground-truth file after the drawings have been saved.
 
     Args:
@@ -337,12 +340,12 @@ def generate_markers(args: argparse.Namespace) -> None:
     selected = (
         parse_marker_selection(args.markers, len(lines))
         if args.markers is not None
-        else None
+        else list(range(MARKER_ID_START, MARKER_ID_START + len(lines)))
     )
+    if args.grid is None:
+        selected = list(dict.fromkeys(selected))
     markers = [
-        (marker_id, line)
-        for marker_id, line in enumerate(lines, start=MARKER_ID_START)
-        if selected is None or marker_id in selected
+        (marker_id, lines[marker_id - MARKER_ID_START]) for marker_id in selected
     ]
 
     if args.outdir and not os.path.isdir(args.outdir):

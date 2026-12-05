@@ -24,8 +24,10 @@ Select IDs with `--markers`:
 python3 generate.py --rings 3 --markers 1,4,12-18,2 --outdir ./output
 ```
 
-Ranges are inclusive. IDs must exist in the selected definition file:
-three-ring markers currently use IDs 0–31, and four-ring markers use 0–127.
+Ranges are inclusive and can ascend or descend, for example `15-8`. Grids
+preserve the given order and repeated IDs; individual files are generated
+once per ID. IDs must exist in the selected definition file: three-ring
+markers currently use IDs 0–31, and four-ring markers use 0–127.
 
 Use `--grid ROWS,COLUMNS` to arrange all or selected markers on grids:
 
@@ -33,7 +35,8 @@ Use `--grid ROWS,COLUMNS` to arrange all or selected markers on grids:
 uv run python generate.py --markers 0-7 --grid 2,3 --outdir ./output
 ```
 
-Markers are placed in ID order, left to right and top to bottom. If they do not
+Markers are placed in selection order, or ascending ID order when no selection
+is given, left to right and top to bottom. If they do not
 fit on one grid, additional files are created (`grid_0001.svg`,
 `grid_0002.svg`, etc.); the last grid may contain empty cells. Each cell has
 the same size and margin as an individual marker. PNG and PDF options apply
