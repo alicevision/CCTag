@@ -263,6 +263,31 @@ class MarkerSelectionTests(unittest.TestCase):
             [(element.tag, element.attrib, element.text) for element in group],
         )
 
+    def test_cross_size_scales_with_radius(self) -> None:
+        """Scale both cross arms in individual markers and grids."""
+        for radius, half_size in ((40, 0.8), (500, 10.0), (1000, 20.0)):
+            for grid in (False, True):
+                with self.subTest(radius=radius, grid=grid):
+                    options = ["--markers", "2", "--addCross", "--radius", str(radius)]
+                    if grid:
+                        options.extend(("--grid", "1,1"))
+                    result = self.run_generator(*options)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    filename = "grid_0001.svg" if grid else "0002.svg"
+                    root = ET.parse(self.output / filename).getroot()
+                    lines = root.findall(f".//{SVG_NAMESPACE}line")
+                    self.assertEqual(len(lines), 2)
+                    center = radius + 200
+                    for line, expected in zip(
+                        lines,
+                        (
+                            (center - half_size, center, center + half_size, center),
+                            (center, center - half_size, center, center + half_size),
+                        ),
+                    ):
+                        for attribute, value in zip(("x1", "y1", "x2", "y2"), expected):
+                            self.assertAlmostEqual(float(line.attrib[attribute]), value)
+
     def test_invalid_grid_fails_before_output(self) -> None:
         """Reject malformed or non-positive dimensions before generating files."""
         for grid in ("", "0,2", "2,0", "-1,2", "1", "1,2,3", "1.5,2", "a,2"):

@@ -45,7 +45,7 @@ MARKER_DEFINITION_RADIUS: Final[int] = 100
 MARKER_ID_START: Final[int] = 0
 ID_TEXT_POSITION: Final[tuple[int, int]] = (5, 50)
 ID_FONT_SCALE: Final[float] = 0.037
-CROSS_HALF_SIZE: Final[int] = 10
+DEFAULT_CROSS_HALF_SIZE: Final[int] = 10
 RING_DEFINITION_COUNTS: Final[dict[int, int]] = {3: 5, 4: 7}
 RING_DEFINITION_FILES: Final[dict[int, str]] = {3: "cctag3.txt", 4: "cctag4.txt"}
 GROUND_TRUTH_FILENAME: Final[str] = "ground_truth.json"
@@ -235,6 +235,8 @@ def draw_marker(
 ) -> None:
     """Draw a marker into a drawing or a translated grid cell.
 
+    The center cross, when requested, scales with the marker radius.
+
     Args:
         drawing: SVG drawing used to create elements.
         container: Drawing or group that receives the marker elements.
@@ -277,17 +279,18 @@ def draw_marker(
     assert circle_count == RING_DEFINITION_COUNTS[args.rings]
 
     if args.addCross:
+        cross_half_size = DEFAULT_CROSS_HALF_SIZE * args.radius / DEFAULT_RADIUS
         container.add(
             drawing.line(
-                start=(center[0] - CROSS_HALF_SIZE, center[1]),
-                end=(center[0] + CROSS_HALF_SIZE, center[1]),
+                start=(center[0] - cross_half_size, center[1]),
+                end=(center[0] + cross_half_size, center[1]),
                 stroke="gray",
             )
         )
         container.add(
             drawing.line(
-                start=(center[0], center[1] - CROSS_HALF_SIZE),
-                end=(center[0], center[1] + CROSS_HALF_SIZE),
+                start=(center[0], center[1] - cross_half_size),
+                end=(center[0], center[1] + cross_half_size),
                 stroke="gray",
             )
         )

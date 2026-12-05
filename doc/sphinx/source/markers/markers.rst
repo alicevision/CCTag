@@ -42,7 +42,7 @@ always generated; PNG and PDF output are optional. Run the script from the
 generators directory because it reads :code:`cctag3.txt` or
 :code:`cctag4.txt` from the current working directory. You can customize the
 marker size, add the marker ID, add a center cross, and choose a white
-background.
+background. The center cross's arm length scales with the marker radius.
 
 Here is the usage and options:
 

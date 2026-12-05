@@ -46,7 +46,7 @@ Use `--radius` and `--margin` to change the dimensions.
 You can also:
 
 - add the ID printed in the top-left corner with `--addId`
-- add a cross in the center with of the marker using `--addCross`
+- add a cross in the center of the marker using `--addCross`; its arm length scales with the radius
 - set the background outside the marker to white (instead of transparent) with `--whiteBackground`
 
 Add `--generatePng` or `--generatePdf` to produce those formats alongside SVG.
