@@ -19,13 +19,15 @@ IDs; ranges include both endpoints. Without ``--markers``, all markers in the
 selected definition file are generated.
 Use ``--grid 2,3`` to arrange markers in grids with two rows and three
 columns. Multiple numbered grids are generated when the number of markers does
-not fit.
+not fit. Use ``--ground-truth`` to write marker IDs and SVG center coordinates
+to ``ground_truth.json`` in the output directory.
 """
 
 import argparse
+import json
 import os
 import re
-from typing import Final
+from typing import Final, TypedDict
 
 import svgwrite
 from reportlab.graphics import renderPDF, renderPM
@@ -44,6 +46,14 @@ ID_FONT_SCALE: Final[float] = 0.037
 CROSS_HALF_SIZE: Final[int] = 10
 RING_DEFINITION_COUNTS: Final[dict[int, int]] = {3: 5, 4: 7}
 RING_DEFINITION_FILES: Final[dict[int, str]] = {3: "cctag3.txt", 4: "cctag4.txt"}
+GROUND_TRUTH_FILENAME: Final[str] = "ground_truth.json"
+
+
+class MarkerGroundTruth(TypedDict):
+    """Marker ID and center in SVG user units, measured from the top-left."""
+
+    id: int
+    center: tuple[float, float]
 
 
 def parse_grid(value: str) -> tuple[int, int]:
@@ -101,6 +111,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ROWS,COLUMNS",
         type=parse_grid,
         help="arrange markers in grids; additional numbered files are created when needed",
+    )
+    parser.add_argument(
+        "--ground-truth",
+        action="store_true",
+        help="write SVG marker IDs and center coordinates to ground_truth.json",
     )
     parser.add_argument(
         "--outdir",
@@ -197,6 +212,18 @@ def parse_marker_selection(selection: str, marker_count: int) -> set[int]:
     return selected
 
 
+def marker_cell_size(args: argparse.Namespace) -> int:
+    """Return the width and height of a marker cell in SVG user units.
+
+    Args:
+        args: Parsed options specifying marker radius and margin.
+
+    Returns:
+        The side length of a marker cell.
+    """
+    return 2 * args.radius + args.margin
+
+
 def draw_marker(
     drawing: svgwrite.Drawing,
     container: BaseElement,
@@ -219,10 +246,9 @@ def draw_marker(
     """
     marker_size = 2 * args.radius
     scale = args.radius / MARKER_DEFINITION_RADIUS
-    width = marker_size + args.margin
-    height = marker_size + args.margin
-    font_size = int(ID_FONT_SCALE * height)
-    center = (width / 2, height / 2)
+    cell_size = marker_cell_size(args)
+    font_size = int(ID_FONT_SCALE * cell_size)
+    center = (cell_size / 2, cell_size / 2)
     if args.whiteBackground and args.grid is None:
         container.add(
             drawing.rect(
@@ -291,7 +317,11 @@ def generate_markers(args: argparse.Namespace) -> None:
     """Generate marker or grid files according to parsed command-line arguments.
 
     Grids are filled in ascending marker-ID order, left to right and top to
-    bottom. Any remaining cells on the last grid are left empty.
+    bottom. Any remaining cells on the last grid are left empty. If requested,
+    a JSON file maps each generated SVG filename without its extension to its
+    marker IDs and centers
+    in SVG user units from the top-left of that SVG; it replaces any existing
+    ground-truth file after the drawings have been saved.
 
     Args:
         args: Parsed options returned by :func:`build_parser`.
@@ -318,7 +348,8 @@ def generate_markers(args: argparse.Namespace) -> None:
     if args.outdir and not os.path.isdir(args.outdir):
         os.makedirs(args.outdir)
 
-    cell_size = 2 * args.radius + args.margin
+    cell_size = marker_cell_size(args)
+    ground_truth: dict[str, list[MarkerGroundTruth]] = {}
     if args.grid is None:
         for marker_id, definition in markers:
             base_filename = os.path.join(args.outdir, str(marker_id).zfill(4))
@@ -327,33 +358,60 @@ def generate_markers(args: argparse.Namespace) -> None:
             )
             draw_marker(drawing, drawing, marker_id, definition, args)
             save_drawing(drawing, base_filename, args)
-        return
-
-    rows, columns = args.grid
-    capacity = rows * columns
-    for start in range(0, len(markers), capacity):
-        base_filename = os.path.join(args.outdir, f"grid_{start // capacity + 1:04d}")
-        drawing = svgwrite.Drawing(
-            base_filename + ".svg",
-            profile="tiny",
-            size=(columns * cell_size, rows * cell_size),
-        )
-        if args.whiteBackground:
-            drawing.add(
-                drawing.rect(
-                    insert=(0, 0), size=("100%", "100%"), rx=None, ry=None, fill="white"
+            if args.ground_truth:
+                ground_truth[os.path.basename(base_filename)] = [
+                    {"id": marker_id, "center": (cell_size / 2, cell_size / 2)}
+                ]
+    else:
+        rows, columns = args.grid
+        capacity = rows * columns
+        for start in range(0, len(markers), capacity):
+            base_filename = os.path.join(
+                args.outdir, f"grid_{start // capacity + 1:04d}"
+            )
+            drawing = svgwrite.Drawing(
+                base_filename + ".svg",
+                profile="tiny",
+                size=(columns * cell_size, rows * cell_size),
+            )
+            if args.whiteBackground:
+                drawing.add(
+                    drawing.rect(
+                        insert=(0, 0),
+                        size=("100%", "100%"),
+                        rx=None,
+                        ry=None,
+                        fill="white",
+                    )
                 )
-            )
-        for index, (marker_id, definition) in enumerate(
-            markers[start : start + capacity]
-        ):
-            row, column = divmod(index, columns)
-            group = drawing.g(
-                transform=f"translate({column * cell_size},{row * cell_size})"
-            )
-            draw_marker(drawing, group, marker_id, definition, args)
-            drawing.add(group)
-        save_drawing(drawing, base_filename, args)
+            grid_markers: list[MarkerGroundTruth] = []
+            for index, (marker_id, definition) in enumerate(
+                markers[start : start + capacity]
+            ):
+                row, column = divmod(index, columns)
+                group = drawing.g(
+                    transform=f"translate({column * cell_size},{row * cell_size})"
+                )
+                draw_marker(drawing, group, marker_id, definition, args)
+                drawing.add(group)
+                if args.ground_truth:
+                    grid_markers.append(
+                        {
+                            "id": marker_id,
+                            "center": (
+                                column * cell_size + cell_size / 2,
+                                row * cell_size + cell_size / 2,
+                            ),
+                        }
+                    )
+            save_drawing(drawing, base_filename, args)
+            if args.ground_truth:
+                ground_truth[os.path.basename(base_filename)] = grid_markers
+
+    if args.ground_truth:
+        with open(os.path.join(args.outdir, GROUND_TRUTH_FILENAME), "w") as output:
+            json.dump(ground_truth, output, indent=2)
+            output.write("\n")
 
 
 def main() -> int:

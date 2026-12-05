@@ -1,5 +1,6 @@
 """CLI tests for marker selection in the marker generator."""
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -214,6 +215,86 @@ class MarkerSelectionTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("error:", result.stderr)
                 self.assertFalse(self.output.exists())
+
+    def test_ground_truth_for_individual_markers(self) -> None:
+        """Record selected SVG basenames, IDs, and fractional center positions."""
+        result = self.run_generator(
+            "--markers", "1,4", "--radius", "40", "--margin", "21", "--ground-truth"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ground_truth = json.loads((self.output / "ground_truth.json").read_text())
+        self.assertEqual(
+            ground_truth,
+            {
+                "0001": [{"id": 1, "center": [50.5, 50.5]}],
+                "0004": [{"id": 4, "center": [50.5, 50.5]}],
+            },
+        )
+        for filename, markers in ground_truth.items():
+            circle = (
+                ET.parse(self.output / f"{filename}.svg")
+                .getroot()
+                .find(f"{SVG_NAMESPACE}circle")
+            )
+            if circle is None:
+                self.fail(f"No marker circle in {filename}")
+            self.assertEqual(
+                markers[0]["center"],
+                [float(circle.attrib["cx"]), float(circle.attrib["cy"])],
+            )
+
+    def test_ground_truth_for_paginated_grid(self) -> None:
+        """Record each grid's occupied cells in SVG coordinates, not cell coordinates."""
+        result = self.run_generator(
+            "--markers",
+            "0-6",
+            "--grid",
+            "2,3",
+            "--radius",
+            "40",
+            "--margin",
+            "21",
+            "--ground-truth",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ground_truth = json.loads((self.output / "ground_truth.json").read_text())
+        self.assertEqual(
+            ground_truth,
+            {
+                "grid_0001": [
+                    {"id": 0, "center": [50.5, 50.5]},
+                    {"id": 1, "center": [151.5, 50.5]},
+                    {"id": 2, "center": [252.5, 50.5]},
+                    {"id": 3, "center": [50.5, 151.5]},
+                    {"id": 4, "center": [151.5, 151.5]},
+                    {"id": 5, "center": [252.5, 151.5]},
+                ],
+                "grid_0002": [{"id": 6, "center": [50.5, 50.5]}],
+            },
+        )
+        for filename, markers in ground_truth.items():
+            groups = (
+                ET.parse(self.output / f"{filename}.svg")
+                .getroot()
+                .findall(f"{SVG_NAMESPACE}g")
+            )
+            self.assertEqual(len(markers), len(groups))
+            for marker, group in zip(markers, groups):
+                circle = group.find(f"{SVG_NAMESPACE}circle")
+                if circle is None:
+                    self.fail(f"No marker circle in {filename}")
+                transform = group.attrib["transform"]
+                offset_x, offset_y = map(
+                    int,
+                    transform.removeprefix("translate(").removesuffix(")").split(","),
+                )
+                self.assertEqual(
+                    marker["center"],
+                    [
+                        offset_x + float(circle.attrib["cx"]),
+                        offset_y + float(circle.attrib["cy"]),
+                    ],
+                )
 
 
 if __name__ == "__main__":
