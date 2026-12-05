@@ -91,3 +91,13 @@ Or run them with uv:
 ```sh
 uv run python -m unittest -v test_generate
 ```
+
+Python CI runs when Python files change. From the repository root, its checks
+can also be run locally:
+
+```sh
+uv run --locked python -m unittest discover -s markersToPrint/generators -p 'test*.py' -v
+uv run --locked ruff check markersToPrint/generators
+uv run --locked ruff format --check markersToPrint/generators
+uv run --locked ty check markersToPrint/generators
+```

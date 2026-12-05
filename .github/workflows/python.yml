@@ -1,0 +1,43 @@
+name: Python
+
+on:
+  push:
+    paths:
+      - '**/*.py'
+  pull_request:
+    paths:
+      - '**/*.py'
+
+permissions:
+  contents: read
+
+jobs:
+  generators:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Cairo build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2-dev pkg-config
+
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      - name: Run generator tests
+        run: uv run --locked --no-sync python -m unittest discover -s markersToPrint/generators -p 'test*.py' -v
+
+      - name: Lint generators
+        run: uv run --locked --no-sync ruff check markersToPrint/generators
+
+      - name: Check generator formatting
+        run: uv run --locked --no-sync ruff format --check markersToPrint/generators
+
+      - name: Type-check generators
+        run: uv run --locked --no-sync ty check markersToPrint/generators
