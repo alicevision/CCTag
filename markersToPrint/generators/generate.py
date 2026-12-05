@@ -14,11 +14,14 @@ definition files can be found::
 
 SVG output is always generated. PNG and PDF output are optional and require
 the corresponding command-line flag. The output directory is created when it
-does not already exist.
+does not already exist. Use ``--markers 1,4,12-18,2`` to generate only those
+IDs; ranges include both endpoints. Without ``--markers``, all markers in the
+selected definition file are generated.
 """
 
 import argparse
 import os
+import re
 from typing import Final
 
 import svgwrite
@@ -45,7 +48,9 @@ def build_parser() -> argparse.ArgumentParser:
     Returns:
         The configured argument parser.
     """
-    parser = argparse.ArgumentParser(description="Generate the SVG files for CCTag markers.")
+    parser = argparse.ArgumentParser(
+        description="Generate the SVG files for CCTag markers."
+    )
     parser.add_argument(
         "--rings",
         metavar="N",
@@ -53,6 +58,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_RINGS,
         choices=SUPPORTED_RINGS,
         help="the number of rings (possible values {%(choices)s}, default: %(default)s)",
+    )
+    parser.add_argument(
+        "--markers",
+        metavar="IDS",
+        help="comma-separated marker IDs and inclusive ranges (e.g. 1,4,12-18,2); default: all",
     )
     parser.add_argument(
         "--outdir",
@@ -103,6 +113,52 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def parse_marker_selection(selection: str, marker_count: int) -> set[int]:
+    """Parse marker IDs and inclusive ranges against the selected definition file.
+
+    Whitespace around entries and range separators is permitted. Repeated and
+    overlapping IDs are returned once.
+
+    Args:
+        selection: Comma-separated non-negative IDs or ascending ranges.
+        marker_count: Number of available marker definitions, indexed from zero.
+
+    Returns:
+        The requested marker IDs.
+
+    Raises:
+        argparse.ArgumentTypeError: If an entry is malformed, a range descends,
+            or any ID is outside the available marker definitions.
+    """
+    selected: set[int] = set()
+    for entry in selection.split(","):
+        match = re.fullmatch(r"\s*([0-9]+)\s*(?:-\s*([0-9]+)\s*)?", entry)
+        if match is None:
+            raise argparse.ArgumentTypeError(
+                f"invalid marker selection entry: {entry!r}"
+            )
+
+        try:
+            first = int(match.group(1))
+            last = int(match.group(2)) if match.group(2) is not None else first
+        except ValueError as error:
+            raise argparse.ArgumentTypeError(
+                f"invalid marker selection entry: {entry!r}"
+            ) from error
+        if first > last:
+            raise argparse.ArgumentTypeError(
+                f"marker range must be ascending: {entry!r}"
+            )
+        if first < MARKER_ID_START or last >= MARKER_ID_START + marker_count:
+            raise argparse.ArgumentTypeError(
+                f"marker selection {entry!r} is outside the available range "
+                f"{MARKER_ID_START}-{MARKER_ID_START + marker_count - 1}"
+            )
+        selected.update(range(first, last + 1))
+
+    return selected
+
+
 def generate_markers(args: argparse.Namespace) -> None:
     """Generate marker files according to parsed command-line arguments.
 
@@ -112,6 +168,8 @@ def generate_markers(args: argparse.Namespace) -> None:
     Raises:
         AssertionError: If a marker definition has an unexpected number of
             circle radii.
+        argparse.ArgumentTypeError: If the marker selection is invalid or
+            references an unavailable marker.
         OSError: If an input or output file cannot be accessed.
     """
     marker_size = 2 * args.radius
@@ -120,16 +178,23 @@ def generate_markers(args: argparse.Namespace) -> None:
     height = marker_size + args.margin
     font_size = int(ID_FONT_SCALE * height)
     center = (width / 2, height / 2)
-    marker_id = MARKER_ID_START
-
-    if args.outdir and not os.path.isdir(args.outdir):
-        os.makedirs(args.outdir)
-
     input_file = RING_DEFINITION_FILES[args.rings]
     expected_circle_count = RING_DEFINITION_COUNTS[args.rings]
 
     with open(input_file) as definitions:
-        for line in definitions:
+        lines = definitions.readlines()
+
+    selected = (
+        parse_marker_selection(args.markers, len(lines))
+        if args.markers is not None
+        else None
+    )
+
+    if args.outdir and not os.path.isdir(args.outdir):
+        os.makedirs(args.outdir)
+
+    for marker_id, line in enumerate(lines, start=MARKER_ID_START):
+        if selected is None or marker_id in selected:
             base_filename = os.path.join(args.outdir, str(marker_id).zfill(4))
             svg_filename = base_filename + ".svg"
 
@@ -198,9 +263,9 @@ def generate_markers(args: argparse.Namespace) -> None:
                 if args.generatePdf:
                     renderPDF.drawToFile(rendered_drawing, base_filename + ".pdf")
                 if args.generatePng:
-                    renderPM.drawToFile(rendered_drawing, base_filename + ".png", fmt="PNG")
-
-            marker_id += 1
+                    renderPM.drawToFile(
+                        rendered_drawing, base_filename + ".png", fmt="PNG"
+                    )
 
 
 def main() -> int:
@@ -209,8 +274,12 @@ def main() -> int:
     Returns:
         Zero after successful generation.
     """
-    args = build_parser().parse_args()
-    generate_markers(args)
+    parser = build_parser()
+    args = parser.parse_args()
+    try:
+        generate_markers(args)
+    except argparse.ArgumentTypeError as error:
+        parser.error(str(error))
     return 0
 
 
