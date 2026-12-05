@@ -5,11 +5,13 @@ on:
    paths-ignore:
      - '**.md'
      - '**.rst'
+     - '**.py'
      - 'docs/**'
   pull_request:
     paths-ignore:
       - '**.md'
       - '**.rst'
+      - '**.py'
       - 'docs/**'
   workflow_dispatch:
   schedule:
