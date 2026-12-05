@@ -2,6 +2,12 @@
 # Windows requires more work, and Mac is probably still hopeless.
 # Version 3.13 is needed for boost-stacktrace
 cmake_minimum_required(VERSION 3.13)
+if(POLICY CMP0167)
+  cmake_policy(SET CMP0167 NEW)
+endif()
+if(POLICY CMP0177)
+    cmake_policy(SET CMP0177 NEW)
+endif()
 
 include(ExternalProject)
 
