@@ -48,7 +48,8 @@ Here is the usage and options:
 
 .. code::
 
-    usage: generate.py [-h] [--rings N] [--outdir dir] [--margin N] [--radius N]
+    usage: generate.py [-h] [--rings N] [--markers IDS] [--grid ROWS,COLUMNS]
+                       [--outdir dir] [--margin N] [--radius N]
                        [--addId] [--addCross] [--generatePng] [--generatePdf]
                        [--whiteBackground]
 
@@ -57,6 +58,9 @@ Here is the usage and options:
     optional arguments:
       -h, --help         show this help message and exit
       --rings N          the number of rings (possible values {3, 4}, default: 3)
+      --markers IDS      comma-separated marker IDs and inclusive ranges; default: all
+      --grid ROWS,COLUMNS  arrange markers in grids; additional numbered files
+                         are created when needed
       --outdir dir       the directory where to save the files (default: ./)
       --margin N         the margin to add around the external ring (default: 400)
       --radius N         the radius of the outer circle (default: 500)
@@ -81,3 +85,9 @@ ID of the marker printed in the top-left corner. Marker files are named with
 four-digit IDs, starting at :code:`0000.svg`.
 
 To generate pdf and/or png file, use the flags :code:`--generatePdf` and :code:`--generatePng` .
+
+Use :code:`--markers 0,4,12-18` to select marker IDs and
+:code:`--grid 2,3` to place them on grids of two rows and three columns.
+Grids are filled in marker-ID order and written to numbered files such as
+:code:`grid_0001.svg` and :code:`grid_0002.svg`. If the final grid is not full,
+its remaining cells are empty. PNG and PDF options apply to each grid.

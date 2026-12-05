@@ -4,10 +4,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Final
 
+from PIL import Image
+
 GENERATOR: Final[Path] = Path(__file__).with_name("generate.py")
+SVG_NAMESPACE: Final[str] = "{http://www.w3.org/2000/svg}"
 
 
 class MarkerSelectionTests(unittest.TestCase):
@@ -89,6 +93,127 @@ class MarkerSelectionTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("0-2", result.stderr)
         self.assertFalse(self.output.exists())
+
+    def test_grid_pages_position_and_formats(self) -> None:
+        """Fill grid pages row by row and render the requested output formats."""
+        result = self.run_generator(
+            "--grid",
+            "2,2",
+            "--markers",
+            "8,0,6,2,4",
+            "--radius",
+            "40",
+            "--margin",
+            "20",
+            "--addId",
+            "--addCross",
+            "--whiteBackground",
+            "--generatePng",
+            "--generatePdf",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            {path.name for path in self.output.iterdir()},
+            {
+                f"grid_{page:04d}.{extension}"
+                for page in (1, 2)
+                for extension in ("svg", "png", "pdf")
+            },
+        )
+        for page, expected_ids in ((1, ["0", "2", "4", "6"]), (2, ["8"])):
+            svg = ET.parse(self.output / f"grid_{page:04d}.svg").getroot()
+            self.assertEqual((svg.get("width"), svg.get("height")), ("200", "200"))
+            groups = svg.findall(f"{SVG_NAMESPACE}g")
+            self.assertEqual(
+                [
+                    text.text
+                    for group in groups
+                    for text in group.findall(f"{SVG_NAMESPACE}text")
+                ],
+                expected_ids,
+            )
+            self.assertEqual(
+                [group.get("transform") for group in groups],
+                [
+                    "translate(0,0)",
+                    "translate(100,0)",
+                    "translate(0,100)",
+                    "translate(100,100)",
+                ][: len(expected_ids)],
+            )
+            self.assertTrue(
+                all(len(group.findall(f"{SVG_NAMESPACE}line")) == 2 for group in groups)
+            )
+            self.assertEqual(
+                (self.output / f"grid_{page:04d}.pdf").read_bytes()[:4], b"%PDF"
+            )
+            with Image.open(self.output / f"grid_{page:04d}.png") as image:
+                self.assertEqual(image.size, (150, 150))
+                self.assertEqual(image.convert("RGB").getpixel((66, 37)), (0, 0, 0))
+                if page == 1:
+                    self.assertEqual(
+                        image.convert("RGB").getpixel((141, 112)), (0, 0, 0)
+                    )
+                else:
+                    self.assertEqual(
+                        image.convert("RGB").getpixel((112, 112)), (255, 255, 255)
+                    )
+
+    def test_grid_without_selection_includes_all_markers(self) -> None:
+        """Generate every marker, including the partially filled last grid."""
+        result = self.run_generator("--grid", "3,2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pages = sorted(self.output.glob("*.svg"))
+        self.assertEqual(
+            [path.name for path in pages], [f"grid_{i:04d}.svg" for i in range(1, 5)]
+        )
+        self.assertEqual(
+            [
+                len(ET.parse(path).getroot().findall(f"{SVG_NAMESPACE}g"))
+                for path in pages
+            ],
+            [6, 6, 6, 2],
+        )
+
+    def test_grid_preserves_individual_marker_geometry(self) -> None:
+        """Render the same marker shapes and labels in a single-cell grid."""
+        options = ("--markers", "2", "--addId", "--addCross", "--whiteBackground")
+        result = self.run_generator(*options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        single = ET.parse(self.output / "0002.svg").getroot()
+        self.output = self.directory / "grid"
+        result = self.run_generator(*options, "--grid", "1,1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        grid = ET.parse(self.output / "grid_0001.svg").getroot()
+        group = grid.find(f"{SVG_NAMESPACE}g")
+        if group is None:
+            self.fail("Grid does not contain a marker group")
+        single_elements = [
+            element
+            for element in single
+            if element.tag
+            in {
+                f"{SVG_NAMESPACE}circle",
+                f"{SVG_NAMESPACE}line",
+                f"{SVG_NAMESPACE}text",
+            }
+        ]
+        self.assertEqual(
+            [
+                (element.tag, element.attrib, element.text)
+                for element in single_elements
+            ],
+            [(element.tag, element.attrib, element.text) for element in group],
+        )
+
+    def test_invalid_grid_fails_before_output(self) -> None:
+        """Reject malformed or non-positive dimensions before generating files."""
+        for grid in ("", "0,2", "2,0", "-1,2", "1", "1,2,3", "1.5,2", "a,2"):
+            with self.subTest(grid=grid):
+                result = self.run_generator("--grid", grid)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("error:", result.stderr)
+                self.assertFalse(self.output.exists())
 
 
 if __name__ == "__main__":

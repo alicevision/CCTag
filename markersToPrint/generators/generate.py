@@ -17,6 +17,9 @@ the corresponding command-line flag. The output directory is created when it
 does not already exist. Use ``--markers 1,4,12-18,2`` to generate only those
 IDs; ranges include both endpoints. Without ``--markers``, all markers in the
 selected definition file are generated.
+Use ``--grid 2,3`` to arrange markers in grids with two rows and three
+columns. Multiple numbered grids are generated when the number of markers does
+not fit.
 """
 
 import argparse
@@ -27,6 +30,7 @@ from typing import Final
 import svgwrite
 from reportlab.graphics import renderPDF, renderPM
 from svglib.svglib import svg2rlg
+from svgwrite.base import BaseElement
 
 DEFAULT_RINGS: Final[int] = 3
 SUPPORTED_RINGS: Final[tuple[int, int]] = (3, 4)
@@ -40,6 +44,34 @@ ID_FONT_SCALE: Final[float] = 0.037
 CROSS_HALF_SIZE: Final[int] = 10
 RING_DEFINITION_COUNTS: Final[dict[int, int]] = {3: 5, 4: 7}
 RING_DEFINITION_FILES: Final[dict[int, str]] = {3: "cctag3.txt", 4: "cctag4.txt"}
+
+
+def parse_grid(value: str) -> tuple[int, int]:
+    """Parse positive grid dimensions in rows,columns order.
+
+    Args:
+        value: Two positive decimal integers separated by a comma.
+
+    Returns:
+        The requested row and column counts.
+
+    Raises:
+        argparse.ArgumentTypeError: If the value is malformed or not positive.
+    """
+    match = re.fullmatch(r"\s*([0-9]+)\s*,\s*([0-9]+)\s*", value)
+    if match is None:
+        raise argparse.ArgumentTypeError(
+            "grid must be two positive integers: rows,columns"
+        )
+    try:
+        rows, columns = int(match.group(1)), int(match.group(2))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            "grid dimensions must be positive integers"
+        ) from error
+    if rows < 1 or columns < 1:
+        raise argparse.ArgumentTypeError("grid dimensions must be positive integers")
+    return rows, columns
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -63,6 +95,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--markers",
         metavar="IDS",
         help="comma-separated marker IDs and inclusive ranges (e.g. 1,4,12-18,2); default: all",
+    )
+    parser.add_argument(
+        "--grid",
+        metavar="ROWS,COLUMNS",
+        type=parse_grid,
+        help="arrange markers in grids; additional numbered files are created when needed",
     )
     parser.add_argument(
         "--outdir",
@@ -159,18 +197,25 @@ def parse_marker_selection(selection: str, marker_count: int) -> set[int]:
     return selected
 
 
-def generate_markers(args: argparse.Namespace) -> None:
-    """Generate marker files according to parsed command-line arguments.
+def draw_marker(
+    drawing: svgwrite.Drawing,
+    container: BaseElement,
+    marker_id: int,
+    definition: str,
+    args: argparse.Namespace,
+) -> None:
+    """Draw a marker into a drawing or a translated grid cell.
 
     Args:
-        args: Parsed options returned by :func:`build_parser`.
+        drawing: SVG drawing used to create elements.
+        container: Drawing or group that receives the marker elements.
+        marker_id: ID to print when requested.
+        definition: Space-separated radii from the marker definition file.
+        args: Parsed generator options.
 
     Raises:
-        AssertionError: If a marker definition has an unexpected number of
-            circle radii.
-        argparse.ArgumentTypeError: If the marker selection is invalid or
-            references an unavailable marker.
-        OSError: If an input or output file cannot be accessed.
+        AssertionError: If the definition has an unexpected number of radii.
+        ValueError: If a radius is not an integer.
     """
     marker_size = 2 * args.radius
     scale = args.radius / MARKER_DEFINITION_RADIUS
@@ -178,94 +223,137 @@ def generate_markers(args: argparse.Namespace) -> None:
     height = marker_size + args.margin
     font_size = int(ID_FONT_SCALE * height)
     center = (width / 2, height / 2)
-    input_file = RING_DEFINITION_FILES[args.rings]
-    expected_circle_count = RING_DEFINITION_COUNTS[args.rings]
+    if args.whiteBackground and args.grid is None:
+        container.add(
+            drawing.rect(
+                insert=(0, 0), size=("100%", "100%"), rx=None, ry=None, fill="white"
+            )
+        )
+    if args.addId:
+        container.add(
+            drawing.text(
+                text=str(marker_id), insert=ID_TEXT_POSITION, font_size=font_size
+            )
+        )
 
-    with open(input_file) as definitions:
+    container.add(drawing.circle(center=center, r=marker_size / 2, fill="black"))
+
+    fill_color = "white"
+    circle_count = 0
+    for radius_value in definition.split():
+        radius = int(radius_value)
+        container.add(drawing.circle(center=center, r=scale * radius, fill=fill_color))
+        fill_color = "black" if fill_color == "white" else "white"
+        circle_count += 1
+
+    assert circle_count == RING_DEFINITION_COUNTS[args.rings]
+
+    if args.addCross:
+        container.add(
+            drawing.line(
+                start=(center[0] - CROSS_HALF_SIZE, center[1]),
+                end=(center[0] + CROSS_HALF_SIZE, center[1]),
+                stroke="gray",
+            )
+        )
+        container.add(
+            drawing.line(
+                start=(center[0], center[1] - CROSS_HALF_SIZE),
+                end=(center[0], center[1] + CROSS_HALF_SIZE),
+                stroke="gray",
+            )
+        )
+
+
+def save_drawing(
+    drawing: svgwrite.Drawing, base_filename: str, args: argparse.Namespace
+) -> None:
+    """Save an SVG drawing and any requested converted formats.
+
+    Args:
+        drawing: Complete SVG drawing whose filename is ``base_filename.svg``.
+        base_filename: Output path without an extension.
+        args: Parsed generator options controlling PNG and PDF output.
+
+    Raises:
+        OSError: If an output file cannot be written.
+    """
+    drawing.save(pretty=True)
+    if args.generatePng or args.generatePdf:
+        rendered_drawing = svg2rlg(base_filename + ".svg")
+        if args.generatePdf:
+            renderPDF.drawToFile(rendered_drawing, base_filename + ".pdf")
+        if args.generatePng:
+            renderPM.drawToFile(rendered_drawing, base_filename + ".png", fmt="PNG")
+
+
+def generate_markers(args: argparse.Namespace) -> None:
+    """Generate marker or grid files according to parsed command-line arguments.
+
+    Grids are filled in ascending marker-ID order, left to right and top to
+    bottom. Any remaining cells on the last grid are left empty.
+
+    Args:
+        args: Parsed options returned by :func:`build_parser`.
+
+    Raises:
+        AssertionError: If a marker definition has an unexpected number of radii.
+        argparse.ArgumentTypeError: If the marker selection is invalid.
+        OSError: If an input or output file cannot be accessed.
+        ValueError: If a radius in the definition file is not an integer.
+    """
+    with open(RING_DEFINITION_FILES[args.rings]) as definitions:
         lines = definitions.readlines()
-
     selected = (
         parse_marker_selection(args.markers, len(lines))
         if args.markers is not None
         else None
     )
+    markers = [
+        (marker_id, line)
+        for marker_id, line in enumerate(lines, start=MARKER_ID_START)
+        if selected is None or marker_id in selected
+    ]
 
     if args.outdir and not os.path.isdir(args.outdir):
         os.makedirs(args.outdir)
 
-    for marker_id, line in enumerate(lines, start=MARKER_ID_START):
-        if selected is None or marker_id in selected:
+    cell_size = 2 * args.radius + args.margin
+    if args.grid is None:
+        for marker_id, definition in markers:
             base_filename = os.path.join(args.outdir, str(marker_id).zfill(4))
-            svg_filename = base_filename + ".svg"
-
             drawing = svgwrite.Drawing(
-                svg_filename,
-                profile="tiny",
-                size=(width, height),
+                base_filename + ".svg", profile="tiny", size=(cell_size, cell_size)
             )
-            if args.whiteBackground:
-                drawing.add(
-                    drawing.rect(
-                        insert=(0, 0),
-                        size=("100%", "100%"),
-                        rx=None,
-                        ry=None,
-                        fill="white",
-                    )
+            draw_marker(drawing, drawing, marker_id, definition, args)
+            save_drawing(drawing, base_filename, args)
+        return
+
+    rows, columns = args.grid
+    capacity = rows * columns
+    for start in range(0, len(markers), capacity):
+        base_filename = os.path.join(args.outdir, f"grid_{start // capacity + 1:04d}")
+        drawing = svgwrite.Drawing(
+            base_filename + ".svg",
+            profile="tiny",
+            size=(columns * cell_size, rows * cell_size),
+        )
+        if args.whiteBackground:
+            drawing.add(
+                drawing.rect(
+                    insert=(0, 0), size=("100%", "100%"), rx=None, ry=None, fill="white"
                 )
-            if args.addId:
-                drawing.add(
-                    drawing.text(
-                        text=str(marker_id),
-                        insert=ID_TEXT_POSITION,
-                        font_size=font_size,
-                    )
-                )
-
-            drawing.add(drawing.circle(center=center, r=marker_size / 2, fill="black"))
-
-            fill_color = "white"
-            circle_count = 0
-            for radius_value in line.split():
-                radius = int(radius_value)
-                drawing.add(
-                    drawing.circle(
-                        center=center,
-                        r=scale * radius,
-                        fill=fill_color,
-                    )
-                )
-                fill_color = "black" if fill_color == "white" else "white"
-                circle_count += 1
-
-            assert circle_count == expected_circle_count
-
-            if args.addCross:
-                drawing.add(
-                    drawing.line(
-                        start=(center[0] - CROSS_HALF_SIZE, center[1]),
-                        end=(center[0] + CROSS_HALF_SIZE, center[1]),
-                        stroke="gray",
-                    )
-                )
-                drawing.add(
-                    drawing.line(
-                        start=(center[0], center[1] - CROSS_HALF_SIZE),
-                        end=(center[0], center[1] + CROSS_HALF_SIZE),
-                        stroke="gray",
-                    )
-                )
-
-            drawing.save(pretty=True)
-
-            if args.generatePng or args.generatePdf:
-                rendered_drawing = svg2rlg(svg_filename)
-                if args.generatePdf:
-                    renderPDF.drawToFile(rendered_drawing, base_filename + ".pdf")
-                if args.generatePng:
-                    renderPM.drawToFile(
-                        rendered_drawing, base_filename + ".png", fmt="PNG"
-                    )
+            )
+        for index, (marker_id, definition) in enumerate(
+            markers[start : start + capacity]
+        ):
+            row, column = divmod(index, columns)
+            group = drawing.g(
+                transform=f"translate({column * cell_size},{row * cell_size})"
+            )
+            draw_marker(drawing, group, marker_id, definition, args)
+            drawing.add(group)
+        save_drawing(drawing, base_filename, args)
 
 
 def main() -> int:

@@ -27,6 +27,18 @@ python3 generate.py --rings 3 --markers 1,4,12-18,2 --outdir ./output
 Ranges are inclusive. IDs must exist in the selected definition file:
 three-ring markers currently use IDs 0–31, and four-ring markers use 0–127.
 
+Use `--grid ROWS,COLUMNS` to arrange all or selected markers on grids:
+
+```sh
+uv run python generate.py --markers 0-7 --grid 2,3 --outdir ./output
+```
+
+Markers are placed in ID order, left to right and top to bottom. If they do not
+fit on one grid, additional files are created (`grid_0001.svg`,
+`grid_0002.svg`, etc.); the last grid may contain empty cells. Each cell has
+the same size and margin as an individual marker. PNG and PDF options apply
+to each grid.
+
 Use `--radius` and `--margin` to change the dimensions.
 You can also:
 
