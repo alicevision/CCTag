@@ -9,11 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- uv support for python [PR](https://github.com/alicevision/CCTag/pull/249)
+
 ### Changed
+
+- refactored code for marker `generator.py` and added new functionalities
+- [ci] refactored github actions workflows with vcpkg [PR](https://github.com/alicevision/CCTag/pull/238)
 
 ### Fixed
 
+- fix stale workflow missing permissions [PR](https://github.com/alicevision/CCTag/pull/237)
+- fix deprecated include for Boost [PR](https://github.com/alicevision/CCTag/pull/250)
+
 ### Removed
+
+- dependency on Boost FOREACH [PR](https://github.com/alicevision/CCTag/pull/234)
 
 ## [1.0.4] - 2024-06-23
 
