@@ -4,9 +4,11 @@ on:
   push:
     paths:
       - '**/*.py'
+      - '.github/workflows/python.yml'
   pull_request:
     paths:
       - '**/*.py'
+      - '.github/workflows/python.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +20,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.12'
 
