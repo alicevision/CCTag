@@ -1,0 +1,31 @@
+ARG CUDA_TAG=12.9.1
+ARG OS_TAG=24.04
+FROM nvidia/cuda:${CUDA_TAG}-devel-ubuntu${OS_TAG}
+LABEL maintainer="AliceVision Team alicevision@googlegroups.com"
+
+# use CUDA_TAG to select the image version to use
+# see https://hub.docker.com/r/nvidia/cuda/
+#
+# For example, to create a ubuntu 16.04 with cuda 8.0 for development, use
+# docker build --build-arg CUDA_TAG=8.0 --tag alicevision/cctag-deps:cuda${CUDA_TAG}-ubuntu${OS_TAG} -f Dockerfile_deps .
+#
+# then execute with nvidia docker (https://github.com/nvidia/nvidia-docker/wiki/Installation-(version-2.0))
+# docker run -it --runtime=nvidia cctag_deps
+
+# Select a CUDA/Ubuntu combination from https://hub.docker.com/r/nvidia/cuda/.
+# Ubuntu packages must meet CCTag's minimum dependency versions.
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential \
+        cmake \
+        libboost-date-time-dev \
+        libboost-filesystem-dev \
+        libboost-program-options-dev \
+        libboost-serialization-dev \
+        libboost-stacktrace-dev \
+        libboost-test-dev \
+        libboost-timer-dev \
+        libeigen3-dev \
+        libopencv-dev \
+        libtbb-dev \
+    && rm -rf /var/lib/apt/lists/*
