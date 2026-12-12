@@ -167,7 +167,8 @@ if(CCTAG_WITH_CUDA)
   include_directories(${CMAKE_CURRENT_LIST_DIR}
           ${OpenCV_INCLUDE_DIRS}
           ${Eigen_INCLUDE_DIR}
-          "${CMAKE_SOURCE_DIR}/src")
+          "${CMAKE_SOURCE_DIR}/src"
+          ${generated_dir})
 
   CUDA_ADD_LIBRARY(CCTag ${CUDA_cpp} ${CUDA_cu} ${CCTag_cpp})
 
@@ -181,6 +182,8 @@ if(CCTAG_WITH_CUDA)
                        Eigen3::Eigen
                        TBB::tbb
                        ${CUDA_CUDADEVRT_LIBRARY})
+
+  target_compile_definitions(CCTag PUBLIC "-DCCTAG_WITH_CUDA")
 
   if(NOT MSVC)
    target_link_libraries(CCTag pthread dl)

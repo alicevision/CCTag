@@ -50,5 +50,20 @@ if(Eigen3_VERSION VERSION_LESS "@CCTAG_EIGEN_REQUIRED_VERSION@")
 endif()
 find_dependency(Boost @Boost_VERSION@ REQUIRED COMPONENTS @BOOST_REQUIRED_COMPONENTS@)
 
+set(CCTAG_WITH_CUDA @CCTAG_WITH_CUDA@)
+if(CCTAG_WITH_CUDA)
+	find_dependency(CUDA @CUDA_VERSION@)
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/@targets_export_name@.cmake")
 check_required_components("@PROJECT_NAME@")
+
+if(CCTAG_WITH_CUDA)
+	# Because CUDA is not a target, once it is found we need to add its include directories to the CCTAG target in order for them to be included in the compilation. Otherwise it will not find e.g. <cuda_runtime.h> when a CCTAG header will try to include it.
+	get_target_property(_CCTAG_INCLUDE_DIRS CCTag::CCTag INTERFACE_INCLUDE_DIRECTORIES)
+	message(STATUS "_CCTAG_INCLUDE_DIRS ${_CCTAG_INCLUDE_DIRS}")
+
+	set_target_properties(CCTag::CCTag PROPERTIES
+		INTERFACE_INCLUDE_DIRECTORIES "${_CCTAG_INCLUDE_DIRS};${CUDA_INCLUDE_DIRS}"
+	)
+endif()
