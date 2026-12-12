@@ -37,6 +37,9 @@ jobs:
         os: [windows-latest]
         config: [release, debug]
 
+    env:
+      BUILD_TESTS: "ON"
+      BUILD_SANITY_TESTS: ${{ matrix.config == 'release' && 'ON' || 'OFF'}}
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
@@ -61,6 +64,6 @@ jobs:
       uses: lukka/run-cmake@v10
       with:
         configurePreset: 'vcpkg-${{ matrix.config }}'
-        configurePresetAdditionalArgs: "['-DCCTAG_WITH_CUDA:BOOL=OFF']"
+        configurePresetAdditionalArgs: "['-DCCTAG_WITH_CUDA:BOOL=OFF', '-DCCTAG_SANITY_TESTS:BOOL=${{ env.BUILD_SANITY_TESTS }}', '-DCCTAG_BUILD_TESTS:BOOL=${{ env.BUILD_TESTS }}']"
         buildPreset: 'vcpkg-${{ matrix.config }}'
         testPreset: 'vcpkg-${{ matrix.config }}'

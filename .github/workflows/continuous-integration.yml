@@ -39,6 +39,8 @@ jobs:
     env:
       DEPS_INSTALL_DIR: /opt/
       BUILD_TYPE: ${{ matrix.build_type }}
+      BUILD_TESTS: "ON"
+      BUILD_SANITY_TESTS: ${{ matrix.build_type == 'Release' && 'ON' || 'OFF'}}
       CTEST_OUTPUT_ON_FAILURE: 1
     steps:
       - uses: actions/checkout@v7
@@ -53,11 +55,13 @@ jobs:
         working-directory: ./build
         run: |
           cmake .. \
-           -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
+           -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
            -DBUILD_SHARED_LIBS:BOOL=ON \
            -DCMAKE_PREFIX_PATH="${DEPS_INSTALL_DIR}" \
            -DCMAKE_INSTALL_PREFIX:PATH=$PWD/../../cctag_install \
-           -DWITH_CUDA:BOOL=ON
+           -DWITH_CUDA:BOOL=ON \
+           -DCCTAG_BUILD_TESTS:BOOL=${{ env.BUILD_TESTS }} \
+           -DCCTAG_SANITY_TESTS:BOOL=${{ env.BUILD_SANITY_TESTS }}
 
       - name: Build
         working-directory: ./build
