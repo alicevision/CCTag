@@ -1,7 +1,4 @@
-# Version 3,4 is the first that supports separable compilation on Linux.
-# Windows requires more work, and Mac is probably still hopeless.
-# Version 3.13 is needed for boost-stacktrace
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.14)
 if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
@@ -32,6 +29,8 @@ option(CCTAG_EIGEN_MEMORY_ALIGNMENT "Enable Eigen alignment" OFF)
 option(CCTAG_USE_POSITION_INDEPENDENT_CODE "Generate position independent code." ON)
 option(CCTAG_ENABLE_SIMD_AVX2 "Enable AVX2 optimizations" OFF)
 option(CCTAG_BUILD_TESTS "Build the unity tests" ON)
+set(CCTAG_MARKER_VALIDATION_INPUT "${PROJECT_SOURCE_DIR}/tests/datasets/markers_small" CACHE PATH
+  "Directory containing marker PNG files for the marker sanity test (empty to disable)")
 option(CCTAG_BUILD_DOC "Build documentation" OFF)
 option(CCTAG_NO_THRUST_COPY_IF "Do not use thrust::copy_if() on GPU. There may be a bug on CUDA 7 with GTX 980, 980Ti and 1080" OFF)
 option(BUILD_SHARED_LIBS "Build shared libraries" ON)
@@ -113,6 +112,7 @@ if(APPLE)
   SET(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE) # when building, use the install RPATH already
                                            # probably not needed
   # SET(CMAKE_INSTALL_RPATH "") # the RPATH to be used when installing
+
   SET(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE) # LC_RPATH for CUDA and OpenCV etc written into executable
 endif(APPLE)
 
@@ -257,6 +257,12 @@ find_package(TBB 2021.5.0 CONFIG REQUIRED)
 message(STATUS "Found TBB: version ${TBB_VERSION}")
 
 add_subdirectory(src)
+
+if(CCTAG_BUILD_TESTS)
+  add_subdirectory(tests)
+else()
+  message(STATUS "Marker detection sanity test disabled: CCTAG_BUILD_TESTS is OFF.")
+endif()
 
 if(CCTAG_BUILD_DOC)
  add_subdirectory(doc)
