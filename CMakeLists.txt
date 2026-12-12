@@ -29,6 +29,7 @@ option(CCTAG_EIGEN_MEMORY_ALIGNMENT "Enable Eigen alignment" OFF)
 option(CCTAG_USE_POSITION_INDEPENDENT_CODE "Generate position independent code." ON)
 option(CCTAG_ENABLE_SIMD_AVX2 "Enable AVX2 optimizations" OFF)
 option(CCTAG_BUILD_TESTS "Build the unity tests" ON)
+option(CCTAG_SANITY_TESTS "Build the sanity tests (requires CCTAG_BUILD_TESTS to be ON)" ON)
 set(CCTAG_MARKER_VALIDATION_INPUT "${PROJECT_SOURCE_DIR}/tests/datasets/markers_small" CACHE PATH
   "Directory containing marker PNG files for the marker sanity test (empty to disable)")
 option(CCTAG_BUILD_DOC "Build documentation" OFF)
@@ -258,10 +259,10 @@ message(STATUS "Found TBB: version ${TBB_VERSION}")
 
 add_subdirectory(src)
 
-if(CCTAG_BUILD_TESTS)
+if(CCTAG_BUILD_TESTS AND CCTAG_SANITY_TESTS)
   add_subdirectory(tests)
 else()
-  message(STATUS "Marker detection sanity test disabled: CCTAG_BUILD_TESTS is OFF.")
+  message(STATUS "Marker detection sanity test disabled: CCTAG_BUILD_TESTS and CCTAG_SANITY_TESTS must both be ON.")
 endif()
 
 if(CCTAG_BUILD_DOC)
