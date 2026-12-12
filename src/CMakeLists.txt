@@ -183,6 +183,8 @@ if(CCTAG_WITH_CUDA)
                        TBB::tbb
                        ${CUDA_CUDADEVRT_LIBRARY})
 
+  target_compile_definitions(CCTag PUBLIC "-DCCTAG_WITH_CUDA")
+
   if(NOT MSVC)
    target_link_libraries(CCTag pthread dl)
   endif()
